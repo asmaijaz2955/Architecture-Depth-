@@ -1,0 +1,28 @@
+{
+  "name": "cohort",
+  "version": "0.0.1",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "start": "yarn workspace mobile start",
+    "ios": "yarn workspace mobile ios",
+    "android": "yarn workspace mobile android",
+    "lint": "eslint .",
+    "typecheck": "yarn workspaces run typecheck",
+    "test": "jest"
+  },
+  "devDependencies": {
+    "@react-native/eslint-config": "0.86.0",
+    "eslint": "^8.19.0",
+    "jest": "^29.6.3",
+    "prettier": "2.8.8",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">= 22.11.0"
+  },
+  "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
+}
