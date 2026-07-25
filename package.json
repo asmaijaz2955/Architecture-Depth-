@@ -7,15 +7,23 @@
     "packages/*"
   ],
   "scripts": {
-    "start": "yarn workspace mobile start",
-    "ios": "yarn workspace mobile ios",
-    "android": "yarn workspace mobile android",
+    "start:student": "yarn workspace student start",
+    "ios:student": "yarn workspace student ios",
+    "android:student": "yarn workspace student android",
+    "start:instructor": "yarn workspace instructor start",
+    "ios:instructor": "yarn workspace instructor ios",
+    "android:instructor": "yarn workspace instructor android",
+    "start:counselor": "yarn workspace counselor start",
+    "ios:counselor": "yarn workspace counselor ios",
+    "android:counselor": "yarn workspace counselor android",
+    "ios:all": "concurrently -n student,instructor,counselor -c blue,green,magenta \"yarn workspace student ios --simulator 'iPhone 16' --port 8081\" \"yarn workspace instructor ios --simulator 'iPhone 16 Pro' --port 8082\" \"yarn workspace counselor ios --simulator 'iPhone 16 Pro Max' --port 8083\"",
     "lint": "eslint .",
     "typecheck": "yarn workspaces run typecheck",
     "test": "jest"
   },
   "devDependencies": {
     "@react-native/eslint-config": "0.86.0",
+    "concurrently": "^9.1.0",
     "eslint": "^8.19.0",
     "jest": "^29.6.3",
     "prettier": "2.8.8",

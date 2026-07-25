@@ -30,23 +30,31 @@ is in from fairly early on.
 ## 2. The pattern
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│ apps/mobile  (the shell — thin, and stays thin)          │
-│                                                           │
-│   src/App.tsx: builds MODULES = [studentModule,            │
-│            instructorModule, counselorModule]              │
-│            and renders <RootShell modules={MODULES} />     │
-└───────────────────────────┬───────────────────────────────┘
-                             │  (the shell only ever imports
-                             │   RoleModule descriptors — never
-                             │   another package's screens)
+┌─────────────┐   ┌──────────────────┐   ┌───────────────────┐
+│apps/student  │   │apps/instructor    │   │apps/counselor      │
+│com.cohort.   │   │com.cohort.        │   │com.cohort.          │
+│  student     │   │  instructor       │   │  counselor          │
+│              │   │                   │   │                     │
+│MODULES =     │   │MODULES =          │   │MODULES =            │
+│ [studentModule]│ │ [instructorModule]│   │ [counselorModule]   │
+│<RootShell     │   │<RootShell         │   │<RootShell           │
+│  modules=…    │   │  modules=…        │   │  modules=…          │
+│  SignInScreen=│   │  SignInScreen=    │   │  SignInScreen=      │
+│  student/>    │   │  instructor/>     │   │  counselor/>        │
+└──────┬───────┘   └─────────┬─────────┘   └──────────┬──────────┘
+       │  (each shell is its own native Xcode/Gradle project —
+       │   own bundle id, own store listing, own release cadence —
+       │   and only ever imports RoleModule descriptors, never
+       │   another package's screens)
+       └────────────────────┬┴───────────────────────────┘
 ┌───────────────────────────▼───────────────────────────────┐
 │ packages/core  (shared, cross-cutting, owned by a platform │
 │ team)                                                       │
 │                                                              │
 │  theme/    ui/       auth/         rbac/    api/  navigation/│
 │  tokens   Button,   AuthContext,   can()    apiClient RootShell│
-│           Card, …   RoleSwitcher                              │
+│           Card, …   RoleSwitcher,                             │
+│                     SingleRoleSignInScreen                    │
 └───────────────────────────┬────────────────────────────────┘
                              │ RootShell reads the signed-in
                              │ user's role and mounts the
@@ -63,11 +71,20 @@ is in from fairly early on.
 └────────────────┘   └──────────────────┘  └───────────────────┘
 ```
 
+Each `apps/*` shell composes a single-element `MODULES` array for its one
+role, plus a `SingleRoleSignInScreen` (from `core`) instead of the
+multi-role `RoleSwitcherScreen` — there's nothing to "switch" between when
+an app only ever serves one role. `RootShell` itself is unchanged either
+way: it takes an optional `SignInScreen` prop (defaulting to
+`RoleSwitcherScreen`) and otherwise just looks up whichever `RoleModule`
+matches the signed-in user's role, same as before.
+
 The rule that makes this work: **feature packages depend only on `core`,
 never on each other.** If `feature-instructor` needs something
 `feature-counselor` has, that thing belongs in `core`, not in a
 cross-import between feature packages. That one rule is what keeps three
-teams from ending up entangled.
+teams from ending up entangled — and it's also what makes each `apps/*`
+shell's dependency graph trivial to keep to exactly one feature package.
 
 ### The composition seam: `RoleModule`
 
@@ -86,9 +103,12 @@ Every feature package exports exactly one of these
 them, looks at the signed-in user's role, and renders that module's
 `Navigator` inside a single `NavigationContainer`. `RootShell` itself never
 imports a feature package — it only knows the `RoleModule` shape. Adding a
-fourth role means: build `feature-parent`, export a `parentModule`, add it
-to the array in `apps/mobile/src/App.tsx`. Nothing inside `core` or the other
-three feature packages changes.
+fourth role means: build `feature-parent`, export a `parentModule`, and
+stand up a new `apps/parent` shell (copy an existing `apps/*` app's
+scaffolding, point its `package.json` at `feature-parent` instead, swap in
+`<SingleRoleSignInScreen role="parent" />`, give it its own bundle id via
+`react-native-rename`). Nothing inside `core` or the other three
+feature packages/apps changes.
 
 ### RBAC as a first-class, testable thing
 
@@ -109,17 +129,17 @@ code:
 | Package | Owned by | Can ship independently? |
 |---|---|---|
 | `packages/core` | Platform/infra team | No — changes here are cross-cutting by definition and need the other teams' sign-off (it's the shared contract) |
-| `apps/mobile` | Platform/infra team | Rarely changes — adding a role is the main reason to touch it |
-| `packages/feature-student` | Student squad | Yes, as long as it only imports from `core` |
-| `packages/feature-instructor` | Instructor squad | Yes, same condition |
-| `packages/feature-counselor` | Counselor/support squad | Yes, same condition |
+| `apps/student` + `packages/feature-student` | Student squad | Yes — its own app, own bundle id (`com.cohort.student`), own store listing and release cadence, as long as `feature-student` only imports from `core` |
+| `apps/instructor` + `packages/feature-instructor` | Instructor squad | Yes, same condition (`com.cohort.instructor`) |
+| `apps/counselor` + `packages/feature-counselor` | Counselor/support squad | Yes, same condition (`com.cohort.counselor`) |
 
 In practice this means: the student squad can add a new screen, change
-their navigator's tab order, or restructure their own mock data, and open a
+their navigator's tab order, restructure their own mock data, bump their
+own app's version, and ship an update to their own store listing — all on a
 PR that CI can verify (lint/typecheck/test) without needing a review from
-whoever owns the counselor screens. The only PRs that need cross-team
-review are ones touching `core` — which is exactly the set of changes that
-*should* get wider review, since they affect everyone.
+whoever owns the counselor app. The only PRs that need cross-team review
+are ones touching `core` — which is exactly the set of changes that
+*should* get wider review, since they affect all three apps at once.
 
 ## 4. What's deliberately not built here, and why
 
@@ -127,19 +147,30 @@ Being explicit about scope cuts is part of the design, not a gap I didn't
 notice:
 
 - **Literal micro-frontend / Module Federation.** The original ask for this
-  repo used that phrase. What's built here is the RN-idiomatic architectural
-  equivalent — independent modules composed at one seam — using a Yarn
-  workspaces monorepo, not literal runtime-loaded remote bundles. True
-  Module Federation for React Native exists via
-  [Re.Pack](https://re-pack.dev) (a Webpack-based Metro replacement) and
-  would let each `feature-*` package ship as an independently deployable
-  bundle — updatable without an app-store review, and buildable/releasable
-  on its own CI pipeline. That's a real, heavier next step: it changes the
-  bundler, the native build config, and how you reason about shared
-  dependencies (they'd need to be federated "shared" modules with version
-  negotiation). Worth doing once a feature module's release cadence
-  actually needs to be decoupled from the app's; not worth the setup risk
-  and reduced verifiability for a demo repo.
+  repo used that phrase. What's built here is two levels of independence,
+  not one: (1) code ownership — each `feature-*` package only imports
+  `core`, never a sibling feature package — and (2) *app-level* deploy
+  independence — each role now lives in its own `apps/*` shell with its own
+  native Xcode/Gradle project and bundle id (`com.cohort.student` /
+  `.instructor` / `.counselor`), so each can be versioned and released to
+  its own store listing on its own schedule. What this is *not* is true
+  Module Federation: that would mean one shared app pulling in a
+  `feature-*` bundle *at runtime*, updatable without an app-store review at
+  all. That exists for React Native via [Re.Pack](https://re-pack.dev) (a
+  Webpack-based Metro replacement) and is a real, heavier next step on top
+  of what's here: it changes the bundler, the native build config, and how
+  you reason about shared dependencies (they'd need to be federated
+  "shared" modules with version negotiation). Worth doing once a feature
+  module's release cadence needs to be decoupled *within* a single app,
+  not just across three separate apps; not worth the setup risk and
+  reduced verifiability for a demo repo.
+- **Native CI/CD (fastlane lanes, per-app build matrix, store submission).**
+  Each `apps/*` shell is *capable* of an independent release pipeline now
+  that it has its own bundle id and native project — but no such pipeline
+  exists. `.github/workflows/ci.yml` is still JS-level only
+  (lint/typecheck/test across every workspace); wiring up three real
+  Xcode/Gradle CI jobs and fastlane lanes needs macOS runners and is scope
+  for a dedicated CI/release project, not this one.
 - **Nx or Turborepo.** At three feature packages, plain Yarn workspaces is
   simpler to read and has nothing extra to configure. Once this monorepo
   has enough packages that `yarn test`/`yarn typecheck` running everything

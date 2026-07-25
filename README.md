@@ -1,21 +1,23 @@
 # Cohort
 
-A React Native architecture demo: one app, three completely different
-experiences (student / instructor / counselor), built as a Yarn workspaces
-monorepo with a shared core and independently-ownable per-role feature
-modules.
+A React Native architecture demo: three separately deployable apps (student /
+instructor / counselor), built as a Yarn workspaces monorepo with a shared
+core and independently-ownable per-role feature modules.
 
 This exists to demonstrate how you'd structure a multi-tenant, multi-role
-mobile app so that separate teams can own separate parts of it without
-stepping on each other — not to be a real product. There's no backend; all
-data is mocked. See **`ARCHITECTURE.md`** for the actual design write-up
-(the main point of this repo), and for what's deliberately *not* built here
-and why.
+mobile product so that separate teams can own separate parts of it — right
+down to shipping their own app to their own store listing on their own
+schedule — without stepping on each other. There's no backend; all data is
+mocked. See **`ARCHITECTURE.md`** for the actual design write-up (the main
+point of this repo), and for what's deliberately *not* built here and why.
 
 ## Repo layout
 
 ```
-apps/mobile/          the RN app shell — registers the 3 role modules, nothing else
+apps/
+  student/            RN app shell for the student role — bundle id com.cohort.student
+  instructor/         RN app shell for the instructor role — bundle id com.cohort.instructor
+  counselor/          RN app shell for the counselor role — bundle id com.cohort.counselor
 packages/
   core/               theme, base UI kit, mocked auth, RBAC, API client, RootShell
   feature-student/    student role: Dashboard, Progress, Messages
@@ -23,19 +25,28 @@ packages/
   feature-counselor/  counselor role: Caseload, Student detail, Referrals
 ```
 
+Each `apps/*` shell only depends on `core` plus its one matching `feature-*`
+package — it's a distinct native project (own Xcode project/scheme, own
+Android `applicationId`) that can be built, versioned, and released to the
+App Store / Play Store independently of the other two.
+
 ## Running it
 
 ```sh
 yarn install
-cd apps/mobile/ios && bundle install && bundle exec pod install && cd ../../..   # iOS only
-yarn start      # Metro
-yarn ios        # or: yarn android
+
+# pick one:
+cd apps/student/ios && bundle install && bundle exec pod install && cd ../../..
+cd apps/instructor/ios && bundle install && bundle exec pod install && cd ../../..
+cd apps/counselor/ios && bundle install && bundle exec pod install && cd ../../..
+
+yarn start:student      # Metro (or start:instructor / start:counselor)
+yarn ios:student        # or android:student (swap :student for :instructor / :counselor)
 ```
 
-On launch you'll see a role picker (there's no real backend, so "signing in"
-just means picking one of three fixed demo users). Pick a role to see that
-role's feature module mount; use the "Sign out" button on that module's
-first tab to go back to the picker and try another role.
+On launch you'll see a single-role sign-in screen (there's no real backend,
+so "signing in" just means confirming that role's one fixed demo user).
+Use the "Sign out" button on that module's first tab to return to it.
 
 ## Everyday commands
 
